@@ -208,6 +208,7 @@
   /* ============================================================
      КАЛЬКУЛЯТОР — актуальный прайс (см. PRICE выше)
      ============================================================ */
+  document.addEventListener('change',function(e){if(e.target.name==='mount-method'&&typeof window.calculateMirrorInPlace==='function')window.calculateMirrorInPlace();});
   var state = {
     shape: 'rect',
     light: true,
@@ -539,7 +540,7 @@
     var h2El = document.getElementById('height2');
     if (hEl && wEl) {
       var totalHeight = window.MirrorSize.read(hEl) || 0;
-      if (state.shape === 'semidouble') totalHeight += h2El ? (window.MirrorSize.read(h2El) || 0) : 0;
+      if (state.shape === 'semidouble') totalHeight += (h2El ? (window.MirrorSize.read(h2El) || 0) : 0) + (window.MirrorShelf ? window.MirrorShelf.height() : 0);
       window.MirrorSize.write(wEl, totalHeight / 2);
     }
   }
@@ -613,7 +614,7 @@
       if (lblH) lblH.textContent = window.MirrorSize.dimensions(h + ' + ' + h2 + ' мм');
     } else if (state.shape === 'semidouble') {
       var h2Semi = window.MirrorSize.read(document.getElementById('height2')) || 800;
-      var totalSemiH = h + h2Semi;
+      var totalSemiH = h + h2Semi + (window.MirrorShelf ? window.MirrorShelf.height() : 0);
       if (lblW) lblW.textContent = window.MirrorSize.dimensions(w + ' мм');
       if (lblH) lblH.textContent = window.MirrorSize.dimensions(h + ' + ' + h2Semi + ' = ' + totalSemiH + ' мм');
     } else {
@@ -630,7 +631,7 @@
       aspect = 1;
     } else if (state.shape === 'semidouble') {
       var h2Aspect = window.MirrorSize.read(document.getElementById('height2')) || 800;
-      aspect = w / (h + h2Aspect);
+      aspect = w / (h + h2Aspect + (window.MirrorShelf ? window.MirrorShelf.height() : 0));
     } else {
       aspect = w / h;
     }
@@ -758,7 +759,7 @@
       /* Один цельный полукруг, разделённый горизонтальным монтажным стыком.
          Подсветка проходит только по внешнему контуру всей композиции. */
       var h2SD = window.MirrorSize.read(document.getElementById('height2')) || 800;
-      var totalHSD = h + h2SD;
+      var totalHSD = h + h2SD + (window.MirrorShelf ? window.MirrorShelf.height() : 0);
       var fitSD = fitBox(w / totalHSD);
       var bwSD = fitSD.w;
       var bhSD = fitSD.h;
@@ -777,7 +778,11 @@
       content = '<path class="mirror-body" d="' + pathSD + '" fill="url(#glassGrad)" stroke="#2a3a4e" stroke-width="1" />';
       splitOverlay = '<line class="mirror-split-gap" x1="' + splitLeftXSD + '" y1="' + splitYSD + '" x2="' + rightSD + '" y2="' + splitYSD + '" stroke="#eeeae2" stroke-width="3.2" />' +
         '<line class="mirror-split-edge" x1="' + splitLeftXSD + '" y1="' + splitYSD + '" x2="' + rightSD + '" y2="' + splitYSD + '" stroke="#68736d" stroke-width="0.75" opacity="0.9" />';
-    } else if (shape === 'double') {
+      if (window.MirrorShelf && window.MirrorShelf.height()) {
+        var shelfGapSD=bhSD*window.MirrorShelf.height()/totalHSD;
+        splitOverlay='<rect x="'+xSD+'" y="'+splitYSD+'" width="'+bwSD+'" height="'+shelfGapSD+'" fill="#eeeae2" />';
+      }
+          } else if (shape === 'double') {
       var h2v = window.MirrorSize.read(document.getElementById('height2')) || 600;
       var totalH = parseFloat(h) + parseFloat(h2v);
       var aspectD = parseFloat(w) / totalH;
@@ -1113,7 +1118,7 @@
     if (sizeError) { rejectSize(sizeError, scrollResult !== false); return; }
     // Do not quote a sheet that cannot be supplied by either Stavropol tariff.
     if (window.MirrorLeadTime && window.MirrorLeadTime.isStandardEligible() === false) {
-      rejectSize('Недопустимый размер. Максимальный размер одного полотна — 300 × 200 см. Необходим индивидуальный расчёт.', scrollResult !== false);
+      rejectSize('Недопустимый размер. Максимальный размер одного полотна — 320 × 200 см. Необходим индивидуальный расчёт.', scrollResult !== false);
       return;
     }
     setSizeError('');
@@ -1254,6 +1259,15 @@
       window.MirrorSize.read(document.getElementById('height2'))||0,state.light);
     price += clientDelivery;
 
+    var shelf=window.MirrorShelf?window.MirrorShelf.read():null;
+    var glueMount=!!document.querySelector('input[name="mount-method"][value="glue"]:checked');
+    var regionalPrice;
+    try {
+      regionalPrice=window.MirrorStavropolPricing.calculate({shape:state.shape,width:w,height:h,height2:window.MirrorSize.read(document.getElementById('height2'))||0,shelfHeight:shelf?shelf.height:0,shelfWidth:shelf?shelf.width:0,material:'silver',light:state.light,install:state.install,film:state.film,heat:state.heat,ledProfile:state.ledProfile,faceFrame:state.faceFrame,aluFrame:state.aluFrame,mountMethod:glueMount?'glue':'fixings',facet:state.facet,deliveryPrice:clientDelivery});
+      if(shelf&&shelf.total!==regionalPrice.totalHeight)throw Error('Проверьте общую высоту и размер нижней части.');
+    } catch(e){rejectSize(e.message,scrollResult!==false);return;}
+    price=regionalPrice.total;
+    state.aluFrame=regionalPrice.aluFrame;
     var sizeText = '';
     if (state.shape === 'circle') {
       sizeText = 'Ø ' + w + ' мм · ' + SHAPE_NAMES[state.shape];
@@ -1280,9 +1294,9 @@
     var roundingFactor=1;
     var procurementBase=state.light?costDeliveryLight:
       (state.facet!=='none'&&state.facet!=='grind'?PRICE.facetDelivery:0);
-    var procurement=(procurementBase*serviceFactor+(state.faceFrame!=='none'?400:0)+(state.aluFrame?ANGLE_FRAME.purchaseTrip:0))*roundingFactor;
+    var procurement=regionalPrice.procurement;
     var installBase=state.install?(state.light?costInstallLight:((area<=2)?Math.max(2000,area*1300):area*1500)):0;
-    var installCharge=installBase*serviceFactor*roundingFactor;
+    var installCharge=regionalPrice.installation;
     var deliveryCharge=clientDelivery;
     if(window.onPersonalCalculation)window.onPersonalCalculation({total:price,rows:[
       {key:'mirror',sale:price-procurement-deliveryCharge-installCharge,cost:null,expense:'mirror'},
@@ -1291,10 +1305,10 @@
       {key:'installation',sale:installCharge,cost:null,expense:'install'}
     ],mirror:{carry:window.MirrorCarry?window.MirrorCarry.read():null,ledProfileTariffVersion:1,evoProfileTariffVersion:1,shape:state.shape,name:SHAPE_NAMES[state.shape],width:w,height:h,
       height2:window.MirrorSize.read(document.getElementById('height2'))||0,
-      size:window.MirrorSize.dimensions(sizeText.split(' · ')[0]),materialLabel:'Зеркало, 4 мм',leadTimeLabel:window.MirrorLeadTime?window.MirrorLeadTime.currentLabel():'до 10 дней',
+      size:window.MirrorSize.dimensions(sizeText.split(' · ')[0]),materialLabel:'Зеркало, 4 мм',leadTimeLabel:'до '+regionalPrice.productionDays+' дней',shelfHeight:shelf?shelf.height:0,shelfWidth:shelf?shelf.width:0,supplier:regionalPrice.supplier,
       edge:state.facet,edgeLabel:state.facet==='none'?'обработка от порезов':FACET_LABELS[state.facet],
       light:state.light,ctrl:state.ctrl,clr:state.clr,film:state.film,heat:state.heat,
-      ledProfile:state.ledProfile,aluFrame:state.aluFrame,faceFrame:state.faceFrame,
+      ledProfile:state.ledProfile,aluFrame:regionalPrice.aluFrame,faceFrame:state.faceFrame,
       install:state.install,delivery:state.delivery,mountMethod:state.mountMethod,fasteners:fasteners,region:'stavropol',estimate:false}});
 
     document.getElementById('r-size').textContent = window.MirrorSize.dimensions(sizeText);
