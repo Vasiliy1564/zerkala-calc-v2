@@ -148,6 +148,7 @@
 
   var SHAPE_NAMES = {
     rect: 'Прямоугольник',
+    arch: 'Арочное',
     circle: 'Круг',
     oval: 'Овал',
     semicircle: 'Полукруг',
@@ -177,7 +178,7 @@
 
   /* Надбавка за фигурную форму к погонному метру обработки кромки */
   function shapeMeterSurcharge(shape) {
-    return (shape === 'circle' || shape === 'oval' || shape === 'semicircle' || shape === 'semidouble') ? 95 : 0;
+    return (shape === 'arch' || shape === 'circle' || shape === 'oval' || shape === 'semicircle' || shape === 'semidouble') ? 95 : 0;
   }
 
   /* Доплата за большую сторону: до 2000 мм включительно — 0 ₽,
@@ -342,7 +343,26 @@
       return '<text x="' + (bx + bw - 6) + '" y="' + (by + bh - 7) + '" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="' + fs.toFixed(1) + '" font-weight="600" letter-spacing="0.12em" fill="rgba(255,255,255,0.72)" style="font-family:Arial, Helvetica, sans-serif">Mirror&nbsp;Pro</text>';
     }
 
-    if (shape === 'rect') {
+    if (shape === 'arch') {
+      var fitA = fitBox(w / h);
+      var ax = (VB_W - fitA.w) / 2;
+      var ay = (VB_H - fitA.h) / 2;
+      var aw = fitA.w, ah = fitA.h, ar = aw / 2;
+      var ab = ay + ah, at = ay + ar;
+      var archPath = 'M ' + ax + ' ' + ab + ' V ' + at +
+        ' A ' + ar + ' ' + ar + ' 0 0 1 ' + (ax + aw) + ' ' + at + ' V ' + ab + ' Z';
+      var archGlow = 'M ' + (ax - facetW) + ' ' + (ab + facetW) + ' V ' + (at + facetW) +
+        ' A ' + (ar + facetW) + ' ' + (ar + facetW) + ' 0 0 1 ' + (ax + aw + facetW) + ' ' +
+        (at + facetW) + ' V ' + (ab + facetW);
+      content = '<path class="mirror-glow" d="' + archGlow + '" fill="none" stroke="' + glowColor +
+        '" stroke-width="' + (hasLight ? 6 : 0) + '" opacity="' + (hasLight ? 0.7 : 0) + '" filter="url(#ledGlow)" />' +
+        '<path class="mirror-frame" d="' + archPath + '" fill="none" stroke="url(#bevelGrad)" stroke-width="' + facetW + '" />' +
+        '<path class="mirror-body" d="' + archPath + '" fill="url(#glassGrad)" stroke="#2a3a4e" stroke-width="1" />' +
+        '<path d="M ' + ax + ' ' + ab + ' V ' + at + ' A ' + ar + ' ' + ar + ' 0 0 1 ' + (ax + aw) + ' ' + at +
+        ' L ' + (ax + aw * .58) + ' ' + (ay + ah * .58) + ' L ' + (ax + aw * .34) + ' ' + ab +
+        ' Z" fill="url(#glareGrad)" />' + '<path d="' + archPath + '" fill="url(#cornerGlow)" opacity="0.55" />' +
+        logoText(ax, ay, aw, ah);
+    } else if (shape === 'rect') {
       var aspect = w / h;
       var fit = fitBox(aspect);
       var rw = fit.w, rh = fit.h;
@@ -620,7 +640,12 @@
     var edgePer;
     var ledPer;
 
-    if (shape === 'rect') {
+    if (shape === 'arch') {
+      area = (w * h) / 1000000;
+      var archRadius = w / 2;
+      per = (Math.PI * archRadius + 2 * (h - archRadius) + w) / 1000;
+      maxD = Math.max(w, h);
+    } else if (shape === 'rect') {
       area = (w * h) / 1000000;
       per = 2 * (w + h) / 1000;
       maxD = Math.max(w, h);
@@ -673,6 +698,7 @@
     var h = parseFloat(hEl.value) || 0;
 
     if (w < 400 || (state.shape !== 'circle' && h < 400)) { alert('Минимальный размер — 400 мм'); return; }
+    if (state.shape === 'arch' && h < w / 2) { alert('Для арочного зеркала высота должна быть не меньше половины ширины.'); return; }
     if ((state.shape === 'double' || state.shape === 'semidouble') && (parseFloat(document.getElementById('height2').value) || 0) < 400) {
       alert('Минимальная высота каждой части — 400 мм');
       return;
