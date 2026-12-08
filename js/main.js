@@ -471,8 +471,8 @@
     updateDeliveryAvailability();
     var s = $('input[name="shape"]:checked');
     if (s) state.shape = s.value;
-    var l = $('input[name="light"]:checked');
-    if (l) state.light = l.value === 'on';
+    var mode = $('input[name="light-mode"]:checked');
+    if (mode) { state.light = mode.value !== 'off'; state.frontLight = mode.value === 'front'; }
     var glueRadio = $('input[name="mount-method"][value="glue"]');
     var glueOption = document.getElementById('glueMountOpt');
     if (glueOption) glueOption.style.display = state.light ? 'none' : '';
@@ -496,7 +496,6 @@
       return !!(o && o.checked);
     }
     state.film = opt('film');
-    state.frontLight = !!$('input[name="light-type"][value="front"]:checked');
     state.heat = opt('heat');
     state.install = opt('install');
     state.delivery = opt('delivery');
@@ -955,7 +954,6 @@
     var blockColor = document.getElementById('blockColor');
     if (blockLight) blockLight.classList.toggle('hidden', !on);
     if (blockColor) blockColor.classList.toggle('hidden', !on);
-    var front=document.getElementById('frontLightOpt');if(front)front.classList.toggle('hidden',!on);
     updateFilmAvailability();
     updateProfileAvailability();
     var res = document.getElementById('calc-result');
@@ -1383,8 +1381,24 @@
   $all('input[name="shape"]').forEach(function (r) {
     r.addEventListener('change', function () { pickShape(r.value); });
   });
-  $all('input[name="light"]').forEach(function (r) {
-    r.addEventListener('change', function () { setLight(r.value === 'on'); });
+  $all('input[name="light-mode"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var on = r.value !== 'off';
+      var lit = $('input[name="light"][value="on"]');
+      var unlit = $('input[name="light"][value="off"]');
+      var floating = $('input[name="light-type"][value="floating"]');
+      var front = $('input[name="light-type"][value="front"]');
+      if (lit) lit.checked = on;
+      if (unlit) unlit.checked = !on;
+      if (floating) floating.checked = r.value === 'floating';
+      if (front) front.checked = r.value === 'front';
+      state.frontLight = r.value === 'front';
+      setLight(on);
+      readState();
+      renderMirrorSvg();
+      var res = document.getElementById('calc-result');
+      if (res && res.classList.contains('show')) calc(false);
+    });
   });
   $all('input[name="clr"]').forEach(function (r) {
     r.addEventListener('change', function () { readState(); renderMirrorSvg(); });
