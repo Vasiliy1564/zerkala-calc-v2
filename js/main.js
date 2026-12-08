@@ -224,7 +224,7 @@
     install: false
   };
 
-  var FACE_FRAME_LABELS = { white: 'белая', black: 'чёрная', gold: 'золотая' };
+  var FACE_FRAME_LABELS = { white: 'белая матовая, уголок 10 × 10 мм', black: 'чёрная матовая, уголок 10 × 10 мм', gold: 'золото глянец, уголок 10 × 10 мм' };
   function faceFramePerimeter(shape, w, h, h2) {
   var totalH = h + (shape.indexOf('double') !== -1 ? h2 : 0);
   if (shape === 'circle') return Math.PI * w / 1000;
@@ -336,7 +336,7 @@
     facetDelivery: 1000
   };
 
-  var FACET_RATES = { grind: 200, '10': 200, '20': 250, '25': 300 };
+  var FACET_RATES = { grind: 80, '10': 120, '15': 150, '20': 200 };
 
   /* Надбавка за фигурную форму к погонному метру обработки кромки */
   function shapeMeterSurcharge(shape) {
@@ -372,24 +372,16 @@
   }
 
   function updateFacetAvailability() {
-    var allowed = state.shape === 'rect' || state.shape === 'double';
-    var reset = false;
+    var rectangular = state.shape === 'rect' || state.shape === 'double';
     $all('input[name="facet"]').forEach(function (radio) {
-      var isFacet = radio.value !== 'none' && radio.value !== 'grind';
-      if (!isFacet) return;
-      radio.disabled = !allowed;
-      if (radio.parentElement) radio.parentElement.classList.toggle('hidden', !allowed);
-      if (!allowed && radio.checked) { radio.checked = false; reset = true; }
+      var permitted=rectangular || radio.value === 'grind';
+      radio.disabled=!permitted;
+      if(radio.parentElement)radio.parentElement.classList.toggle('hidden',!permitted);
     });
-    if (reset) {
-      var none = $('input[name="facet"][value="none"]');
-      if (none) none.checked = true;
-      state.facet = 'none';
-      var info = document.getElementById('edgeInfo');
-      if (info) {
-        info.textContent = 'Обработка кромки от пореза включена';
-        info.classList.remove('gold');
-      }
+    if (!rectangular) {
+      var grind=$('input[name="facet"][value="grind"]');
+      if(grind)grind.checked=true;
+      state.facet='grind';
     }
   }
 
@@ -495,6 +487,7 @@
     if (c) state.ctrl = c.value;
     var cl = $('input[name="clr"]:checked');
     if (cl) state.clr = cl.value;
+    if(state.clr==='tri'){state.ctrl='touch';var touch=$('input[name="ctrl"][value="touch"]');if(touch)touch.checked=true;}
     updateFacetAvailability();
     var f = $('input[name="facet"]:checked');
     if (f) state.facet = f.value;
@@ -503,6 +496,7 @@
       return !!(o && o.checked);
     }
     state.film = opt('film');
+    state.frontLight = !!$('input[name="light-type"][value="front"]:checked');
     state.heat = opt('heat');
     state.install = opt('install');
     state.delivery = opt('delivery');
@@ -670,7 +664,7 @@
 
     var colors = { warm: '#ffd28a', cold: '#bbddff', neutral: '#ffffff' };
     var glowColor = colors[clr] || colors.neutral;
-    var facetW = { none: 0, grind: 0, 10: 3, 20: 6, 25: 8 }[facet] || 0;
+    var facetW = { none: 0, grind: 0, 10: 3, 15: 5, 20: 6 }[facet] || 0;
 
     var cx = VB_W / 2;
     var cy = VB_H / 2;
@@ -961,6 +955,7 @@
     var blockColor = document.getElementById('blockColor');
     if (blockLight) blockLight.classList.toggle('hidden', !on);
     if (blockColor) blockColor.classList.toggle('hidden', !on);
+    var front=document.getElementById('frontLightOpt');if(front)front.classList.toggle('hidden',!on);
     updateFilmAvailability();
     updateProfileAvailability();
     var res = document.getElementById('calc-result');
@@ -1261,7 +1256,7 @@
     var glueMount=!!document.querySelector('input[name="mount-method"][value="glue"]:checked');
     var regionalPrice;
     try {
-      regionalPrice=window.MirrorStavropolPricing.calculate({shape:state.shape,width:w,height:h,height2:window.MirrorSize.read(document.getElementById('height2'))||0,shelfHeight:shelf?shelf.height:0,shelfWidth:shelf?shelf.width:0,material:'silver',light:state.light,install:state.install,film:state.film,heat:state.heat,ledProfile:state.ledProfile,faceFrame:state.faceFrame,aluFrame:state.aluFrame,mountMethod:glueMount?'glue':'fixings',facet:state.facet,deliveryPrice:clientDelivery});
+      regionalPrice=window.MirrorStavropolPricing.calculate({shape:state.shape,width:w,height:h,height2:window.MirrorSize.read(document.getElementById('height2'))||0,shelfHeight:shelf?shelf.height:0,shelfWidth:shelf?shelf.width:0,material:'silver',light:state.light,install:state.install,film:state.film,frontLight:state.frontLight,clr:state.clr,heat:state.heat,ledProfile:state.ledProfile,faceFrame:state.faceFrame,aluFrame:state.aluFrame,mountMethod:glueMount?'glue':'fixings',facet:state.facet,deliveryPrice:clientDelivery});
       if(shelf&&shelf.total!==regionalPrice.totalHeight)throw Error('Проверьте общую высоту и размер нижней части.');
     } catch(e){rejectSize(e.message,scrollResult!==false);return;}
     price=regionalPrice.total;
@@ -1279,9 +1274,9 @@
        Показываем только размер, форму, подсветку и опции.
        Себестоимость, наценка, комплектующие, доставка,
        доплаты и прибыль — только во внутреннем расчёте выше. */
-    var CLR_LABELS = { warm: 'тёплый', cold: 'холодный', neutral: 'нейтральный' };
+    var CLR_LABELS = { warm: 'тёплый', cold: 'холодный', neutral: 'нейтральный', tri: 'трёхцветный' };
     var CTRL_LABELS = { wave: 'взмах рукой', touch: 'сенсор на зеркале', remote: 'пульт ДУ', smart: 'Wi-Fi / умный дом' };
-    var FACET_LABELS = { none: 'без фацета', grind: 'шлифовка', '10': 'фацет 10 мм', '20': 'фацет 20 мм', '25': 'фацет 25 мм' };
+    var FACET_LABELS = { none: 'без фацета', grind: 'шлифовка', '10': 'фацет 10 мм', '15': 'фацет 15 мм', '20': 'фацет 20 мм' };
 
     // Expose the existing unit calculation as service components. No new tariffs.
     // Installation and procurement are already included before the existing
@@ -1304,8 +1299,8 @@
     ],mirror:{carry:window.MirrorCarry?window.MirrorCarry.read():null,ledProfileTariffVersion:2,evoProfileTariffVersion:1,shape:state.shape,name:SHAPE_NAMES[state.shape],width:w,height:h,
       height2:window.MirrorSize.read(document.getElementById('height2'))||0,
       size:window.MirrorSize.dimensions(sizeText.split(' · ')[0]),materialLabel:'Зеркало, 4 мм',leadTimeLabel:'до '+regionalPrice.productionDays+' дней',shelfHeight:shelf?shelf.height:0,shelfWidth:shelf?shelf.width:0,supplier:regionalPrice.supplier,
-      edge:state.facet,edgeLabel:state.facet==='none'?'обработка от порезов':FACET_LABELS[state.facet],
-      light:state.light,ctrl:state.ctrl,clr:state.clr,film:state.film,heat:state.heat,
+      edge:state.facet,edgeLabel:state.facet==='none'?'полировка':FACET_LABELS[state.facet],
+      light:state.light,ctrl:state.ctrl,clr:state.clr,lightType:state.frontLight?'front':'floating',film:state.film,frontLight:state.frontLight,heat:state.heat,
       ledProfile:state.ledProfile,aluFrame:regionalPrice.aluFrame,faceFrame:state.faceFrame,
       install:state.install,delivery:state.delivery,mountMethod:state.mountMethod,fasteners:fasteners,region:'stavropol',estimate:false}});
 
@@ -1319,12 +1314,13 @@
 
     var inc = '';
     if (state.light) {
+      inc += row('Тип подсветки', state.frontLight ? 'фронтальная' : 'парящая');
       inc += row('Подсветка', 'LED COB, ' + CLR_LABELS[state.clr] + ' свет');
       inc += row('Управление', CTRL_LABELS[state.ctrl]);
     } else {
       inc += row('Подсветка', 'нет');
     }
-    inc += row('Кромка', state.facet === 'none' ? 'обработка от порезов' : FACET_LABELS[state.facet]);
+    inc += row('Кромка', state.facet === 'none' ? 'полировка' : FACET_LABELS[state.facet]);
     if (state.install) {
       inc += row('Установка', state.film ? 'на крепёж, с бронеплёнкой' : 'на крепёж');
     }
@@ -1332,7 +1328,7 @@
       inc += row('Бронеплёнка', 'да');
     }
     if (state.heat) {
-      inc += row('Подогрев 400×600 мм', 'да');
+      inc += row('Подогрев', 'да; отдельная сенсорная кнопка');
     }
 
     inc += row('Доставка', window.MirrorDelivery?window.MirrorDelivery.describe():'не выбрана');
@@ -1398,6 +1394,8 @@
   });
   $all('input[name="option"][value="install"]').forEach(function (r) {
     r.addEventListener('change', function () {
+      var delivery=$('input[name="option"][value="delivery"]');
+      if(r.checked && delivery && !delivery.checked)delivery.checked=true;
       readState();
       updateFilmAvailability();
       /* Мгновенный пересчёт итоговой цены, если результат уже показан */
@@ -1405,7 +1403,7 @@
       if (res && res.classList.contains('show')) calc(false);
     });
   });
-  $all('input[name="option"][value="film"], input[name="option"][value="heat"], input[name="option"][value="delivery"], input[name="option"][value="alu-frame"], input[name="option"][value="led-profile"]').forEach(function (r) {
+  $all('input[name="option"][value="film"], input[name="light-type"], input[name="option"][value="heat"], input[name="option"][value="delivery"], input[name="option"][value="alu-frame"], input[name="option"][value="led-profile"]').forEach(function (r) {
     r.addEventListener('change', function () {
       readState();
       var res = document.getElementById('calc-result');
@@ -1442,7 +1440,7 @@
         return;
       }
       if (event.target.name === 'clr' ||
-          (event.target.name === 'facet' && ['10', '20', '25'].includes(event.target.value))) {
+          (event.target.name === 'facet' && ['10', '15', '20'].includes(event.target.value))) {
         // Keep option changes in place; the preview remains available above.
       }
     });
