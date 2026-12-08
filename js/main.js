@@ -1212,7 +1212,7 @@
 
     /* Алюминиевые опции; уголок оплачивается целыми хлыстами по 3 м. */
 
-    if (state.ledProfile && state.light) price += geo.per * 250;
+    if (state.ledProfile && state.light) price += geo.per * 300;
 
 
 
@@ -1301,7 +1301,7 @@
       {key:'purchase-trip',sale:procurement,cost:null,expense:'trip'},
       {key:'customer-delivery',sale:deliveryCharge,cost:null,expense:'delivery'},
       {key:'installation',sale:installCharge,cost:null,expense:'install'}
-    ],mirror:{carry:window.MirrorCarry?window.MirrorCarry.read():null,ledProfileTariffVersion:1,evoProfileTariffVersion:1,shape:state.shape,name:SHAPE_NAMES[state.shape],width:w,height:h,
+    ],mirror:{carry:window.MirrorCarry?window.MirrorCarry.read():null,ledProfileTariffVersion:2,evoProfileTariffVersion:1,shape:state.shape,name:SHAPE_NAMES[state.shape],width:w,height:h,
       height2:window.MirrorSize.read(document.getElementById('height2'))||0,
       size:window.MirrorSize.dimensions(sizeText.split(' · ')[0]),materialLabel:'Зеркало, 4 мм',leadTimeLabel:'до '+regionalPrice.productionDays+' дней',shelfHeight:shelf?shelf.height:0,shelfWidth:shelf?shelf.width:0,supplier:regionalPrice.supplier,
       edge:state.facet,edgeLabel:state.facet==='none'?'обработка от порезов':FACET_LABELS[state.facet],
