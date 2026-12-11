@@ -10,7 +10,7 @@ function fit(w,h,s){return Math.max(w,h)<=s.long&&Math.min(w,h)<=s.short;}
 function perimeter(shape,w,h,h2,gap){
  var full=h+(shape==='double'||shape==='semidouble'?h2:0)+gap;
  if(shape==='circle')return Math.PI*w/1000;
- if(shape==='arch'){var radius=w/2;return (Math.PI*radius+2*(h-radius)+w)/1000;}
+ if(shape==='arch'){var radius=w/2;if(h<radius)throw Error('Для арочного зеркала высота должна быть не меньше половины ширины.');return (Math.PI*radius+2*(h-radius)+w)/1000;}
  if(shape==='oval'){var a=w/2,b=h/2,q=((a-b)/(a+b))**2;return Math.PI*(a+b)*(1+3*q/(10+Math.sqrt(4-3*q)))/1000;}
  if(shape==='capsule'){var short=Math.min(w,h),long=Math.max(w,h);return (Math.PI*short+2*(long-short))/1000;}
  if(shape==='semicircle'||shape==='semidouble'){
@@ -66,8 +66,8 @@ function calculate(o){
  var light=!!o.light,glue=!light&&o.mountMethod==='glue';
  var mounting=glue||light?0:(area>1.5?4:area>1.2?3:2)*(Number(rates.mount)||150);
  var tricolor=light&&(o.tricolor||o.clr==='tri'||o.color==='tri');
- var led=light?(per*(tricolor?2400:(Number(rates.ledRoll)||700))/(Number(rates.ledLen)||5)+(Number(rates.block)||800)+(Number(rates.switch)||500)*((tricolor?2:1)+(o.heat?1:0))):(o.heat?(Number(rates.switch)||500):0);
- var markup=light?2.3:2;
+ var led=light?(Math.ceil(Math.max(per,Number(rates.ledLen)||5)/(Number(rates.ledLen)||5))*(tricolor?2400:(Number(rates.ledRoll)||700))+(Number(rates.block)||800)+(Number(rates.switch)||700)*(1+(o.heat?1:0))):(o.heat?(Number(rates.switch)||700):0);
+ var markup=light?2.5:2;
  var production=(glass+edge)*markup+led+mounting;
  if(o.film)production+=area*200;
  var floatingLightCost=light&&(o.frontLight||o.lightType==='front')?area*2000:0;
@@ -88,7 +88,13 @@ function calculate(o){
  var procurement=glassTrip+angleTrip;
  var delivery=Number(o.deliveryPrice)||0;
  var total=(production+installBase)*factor+framePurchase+procurement+delivery+floatingLightCost+facetTripCost;
- return {total:total,glassCost:glass,edgeCost:edge,edgePerimeter:edgePer,ledCost:led,floatingLightCost:floatingLightCost,productionCost:production,area:area,perimeter:per,totalHeight:full,supplier:supplier===STAS?'Стас':'Максим',supplierRate:glassRate,productionDays:supplier.days,leadTime:supplier===STAS?'express':'standard',eligibleExpress:supplier===STAS,requiredFrame:required,aluFrame:aluFrame,angleBars:angleBars,angleCharge:framePurchase+angleTrip,faceFrameBars:faceFrameBars,faceFrameCost:faceFrameCost,glassTrip:glassTrip,angleTrip:angleTrip,procurement:procurement,installation:installation,delivery:delivery,mountCharge:mounting,mirror:total-delivery-procurement-installation,serviceFactor:factor};
+ var frameParityAdjustment=0;
+ if(frontFrame){
+  var withoutFrame=calculate(Object.assign({},o,{faceFrame:'none'}));
+  if(total<withoutFrame.total)frameParityAdjustment=2*(withoutFrame.total-total);
+  total+=frameParityAdjustment;
+ }
+ return {total:total,glassCost:glass,edgeCost:edge,edgePerimeter:edgePer,ledCost:led,floatingLightCost:floatingLightCost,productionCost:production+frameParityAdjustment,frameParityAdjustment:frameParityAdjustment,area:area,perimeter:per,totalHeight:full,supplier:supplier===STAS?'Стас':'Максим',supplierRate:glassRate,productionDays:supplier.days,leadTime:supplier===STAS?'express':'standard',eligibleExpress:supplier===STAS,requiredFrame:required,aluFrame:aluFrame,angleBars:angleBars,angleCharge:framePurchase+angleTrip,faceFrameBars:faceFrameBars,faceFrameCost:faceFrameCost,glassTrip:glassTrip,angleTrip:angleTrip,procurement:procurement,installation:installation,delivery:delivery,mountCharge:mounting,mirror:total-delivery-procurement-installation,serviceFactor:factor};
 }
 var api={calculate:calculate,angleBars:bars,constants:{stas:STAS,maxim:MAXIM,angle:ANGLE}};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.MirrorStavropolPricing=api;

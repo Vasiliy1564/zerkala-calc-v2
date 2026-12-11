@@ -2,30 +2,62 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const p=require('../js/stavropol-pricing.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<0.02,`${a} != ${b}`);
-test('222 × 140 cm faceted mirror uses 130% on sheet and treatment, LED and frame by metre',()=>{
+test('222 × 140 cm faceted mirror uses 150% on sheet and treatment, LED and frame by metre',()=>{
  const o={shape:'rect',width:1400,height:2220,light:true,facet:'20'};
  const r=p.calculate(o);
- near(r.total,18090.46);
- near(r.glassCost,5128.2);near(r.edgeCost,1448);near(r.ledCost,2313.6);near(r.angleCharge,651.6);
- near(p.calculate({...o,facet:'15'}).total-r.total,-7.24*50*2.3);
- near(p.calculate({...o,frontLight:true}).total-r.total,3.108*1600);
+ near(r.total,19992.1);
+ near(r.glassCost,5128.2);near(r.edgeCost,1448);near(r.ledCost,2900);near(r.angleCharge,651.6);
+ near(p.calculate({...o,facet:'15'}).total-r.total,-7.24*50*2.5);
+ near(p.calculate({...o,frontLight:true}).total-r.total,3.108*2000);
 });
-test('170 × 80 arch: grind only, tricolour and heating add three switches',()=>{
+test('170 × 80 arch: tricolour uses one 5 m roll and one color button; heater has its own button',()=>{
  const base={shape:'arch',width:800,height:1700,light:true,facet:'none',clr:'tri',heat:true};
  const r=p.calculate(base);
- assert.equal(Math.round(r.total),11930);
+ assert.equal(Math.round(r.total),12710);
  near(r.edgeCost,5*80);
- near(r.ledCost,r.perimeter*440+800+3*500);
+ near(r.ledCost,2400+800+2*700);
  near(p.calculate({...base,facet:'20'}).total,r.total);
  near(p.calculate({...base,aluFrame:true}).total-r.total,r.perimeter*90);
 });
 test('heating boundary, glue and independent services',()=>{
  const o={shape:'rect',width:600,height:1100,light:true,facet:'none'};
- near(p.calculate({...o,heat:true}).total-p.calculate(o).total,1500);
- // The heating element includes a separate 500 ₽ button when LED is present.
- near(p.calculate({...o,height:1101,heat:true}).total-p.calculate({...o,height:1101}).total,2000);
+ near(p.calculate({...o,heat:true}).total-p.calculate(o).total,1700);
+ // Heating adds its own 700 ₽ button in addition to the 1 500 ₽ heater.
+ near(p.calculate({...o,height:1101,heat:true}).total-p.calculate({...o,height:1101}).total,2200);
  const plain={shape:'rect',width:1400,height:2220,light:false,mountMethod:'glue'};
  assert.equal(p.calculate(plain).aluFrame,false);
  near(p.calculate({...plain,install:true}).total-p.calculate(plain).total,3.108*1300);
  near(p.calculate({...plain,deliveryPrice:500}).total-p.calculate(plain).total,500);
+});
+
+test('oversized sheet trip fee is one-time, facet-only, and silent',()=>{
+ const o={shape:'rect',width:800,height:2600,light:false,facet:'10',frameDisabled:true,install:false};
+ const extras=r=>r.total-r.productionCost*r.serviceFactor-r.procurement-r.delivery-r.installation;
+ const faceted=p.calculate(o),plain=p.calculate({...o,facet:'none'});
+ near(extras(faceted)-extras(plain),700);
+ const boundary={...o,height:2500};
+ near(extras(p.calculate(boundary))-extras(p.calculate({...boundary,facet:'none'})),0);
+ assert.equal(Object.prototype.hasOwnProperty.call(faceted,'facetTripCost'),false);
+});
+
+test('front frame price reverses a negative frame difference and leaves positive premium unchanged',()=>{
+ const o={shape:'rect',width:800,height:700,light:true,facet:'none',clr:'tri',heat:true,install:false};
+ const plain=p.calculate({...o,faceFrame:'none'});
+ const black=p.calculate({...o,faceFrame:'black'});
+ const gold=p.calculate({...o,faceFrame:'gold'});
+ near(plain.total,8810);
+ near(black.total,9050);
+ near(black.total-plain.total,plain.total-8570);
+ assert.equal(black.frameParityAdjustment,480);
+ assert.equal(gold.frameParityAdjustment,0);
+ assert.ok(gold.total>plain.total);
+});
+
+test('180 × 80 cm lit rectangle uses 150% on glass and polishing, with two LED rolls',()=>{
+ const o={shape:'rect',width:800,height:1800,light:true,ctrl:'wave',clr:'warm'};
+ const r=p.calculate(o);
+ near(r.glassCost+r.edgeCost,3000);
+ near(r.ledCost,2900);
+ near(r.total,10400);
+ near(p.calculate({...o,frontLight:true}).total-r.total,2880);
 });

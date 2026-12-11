@@ -14,7 +14,7 @@ function context(){
 test('personal calculator agrees with site for the quoted arch and tricolour heating',()=>{
  const ctx=context(),input="{shape:'arch',w:800,h:1700,h2:0,edge:'grind',faceFrame:'none',light:true,color:'tri',heat:true,install:false,delivery:false,aluFrame:false,film:false,ledProfile:false}";
  const result=vm.runInContext(`calculate(${input})`,ctx);
- assert.equal(Math.round(result.total),11930);
+ assert.equal(Math.round(result.total),12710);
  assert.ok(Math.abs(result.total-engine.calculate({shape:'arch',width:800,height:1700,facet:'grind',light:true,clr:'tri',heat:true}).total)<0.01);
 });
 test('owner calculator includes new facet choices, own-pickup delivery option, and copy controls',()=>{
