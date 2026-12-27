@@ -66,15 +66,138 @@
  });
  form.addEventListener('click',function(){if(activePosition)settlePosition(activePosition);});
 
+
+ // Live preview visit: same arrival-based hold and cancellable return as the Stavropol site.
+ const stage=document.querySelector('.calculator .calc-preview');
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const PREVIEW_HOLD_MS=1500;
+ let visit=null;
+ /* One cancellable preview visit; keep the exact on-screen position of the chosen control. */
+let previewBackButton=null;
+function getPreviewBackButton(){
+ if(previewBackButton)return previewBackButton;
+ previewBackButton=document.createElement('button');
+ previewBackButton.id='return-to-calculator';previewBackButton.type='button';
+ previewBackButton.textContent='← Назад к выбору';
+ previewBackButton.setAttribute('aria-label','Вернуться к выбранной настройке зеркала');
+ previewBackButton.style.cssText='position:fixed;z-index:90;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:12px 18px;border:1px solid #fff;border-radius:10px;background:#173d34;color:#fff;box-shadow:0 4px 18px #0003;font:600 16px/1.3 sans-serif;cursor:pointer';
+ previewBackButton.hidden=true;
+ previewBackButton.addEventListener('click',()=>returnFromPreview(visit));
+ document.body.appendChild(previewBackButton);
+ return previewBackButton;
+}
+function placePreviewBackButton(){
+ if(!previewBackButton||previewBackButton.hidden)return;
+ const bars=[document.querySelector('.quickbar'),document.querySelector('.action-bar')];
+ let obstruction=0;
+ bars.forEach(function(bar){
+   if(!bar)return;
+   const css=getComputedStyle(bar);
+   if(css.display==='none'||css.position!=='fixed')return;
+   const rect=bar.getBoundingClientRect();
+   obstruction=Math.max(obstruction,Math.max(0,window.innerHeight-rect.top));
+ });
+ previewBackButton.style.bottom=(obstruction+12)+'px';
+}
+function captureOrigin(origin){
+ const anchor=origin?.closest('label')||origin||null;
+ return {anchor,offset:anchor?.getBoundingClientRect().top??0,top:window.scrollY,x:window.scrollX};
+}
+function stopVisit(){
+ if(!visit)return;
+ const current=visit;visit=null;
+ clearTimeout(current.timer);cancelAnimationFrame(current.frame);
+ if(current.savedStyle){
+   document.documentElement.style.scrollBehavior=current.savedStyle.behavior;
+   document.documentElement.style.overflowAnchor=current.savedStyle.anchor;
+ }
+ if(previewBackButton)previewBackButton.hidden=true;
+}
+function cancelForUser(event){
+ if(event.target?.closest?.('#return-to-calculator'))return;
+ if(event.type==='keydown'&&!['Tab','ArrowDown','ArrowUp','PageDown','PageUp','Home','End','Escape',' '].includes(event.key))return;
+ stopVisit();
+}
+['wheel','touchstart','touchmove','pointerdown','keydown'].forEach(type=>window.addEventListener(type,cancelForUser,{capture:true,passive:true}));
+window.addEventListener('resize',placePreviewBackButton);
+window.addEventListener('pagehide',stopVisit);
+document.addEventListener('focusin',event=>{if(event.target.matches('#width,#height,#height2'))stopVisit();});
+function scrollWithinVisit(current,target,done){
+ if(visit!==current)return;
+ const start=window.scrollY,top=Math.max(0,Math.min(document.documentElement.scrollHeight-window.innerHeight,target));
+ const delta=top-start,duration=Math.min(680,Math.max(420,Math.abs(delta)*.32));
+ if(reduced.matches||Math.abs(delta)<2){window.scrollTo({top,left:current.position.x,behavior:'instant'});done();return;}
+ let began=null;
+ function step(now){
+   if(visit!==current)return;
+   if(began===null)began=now;
+   const t=Math.min(1,(now-began)/duration),ease=t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+   window.scrollTo({top:start+delta*ease,left:current.position.x,behavior:'instant'});
+   if(t<1)current.frame=requestAnimationFrame(step);else done();
+ }
+ current.frame=requestAnimationFrame(step);
+}
+function returnFromPreview(current){
+ if(!current||visit!==current||current.returning)return;
+ current.returning=true;clearTimeout(current.timer);cancelAnimationFrame(current.frame);
+ if(previewBackButton)previewBackButton.hidden=true;
+ if(!current.savedStyle){stopVisit();return;}
+ const position=current.position;
+ const target=position.anchor?.isConnected&&position.anchor.getClientRects().length
+  ?window.scrollY+position.anchor.getBoundingClientRect().top-position.offset:position.top;
+ scrollWithinVisit(current,target,stopVisit);
+}
+
+ function focusPreview(origin){
+  if(!stage||window.MIRROR_APP_MODE||document.body.classList.contains('personal-mode')||window.parent!==window)return;
+  const position=captureOrigin(origin);
+  stopVisit();
+  const current={position,timer:0,frame:0,savedStyle:null,returning:false};
+  visit=current;
+  current.frame=requestAnimationFrame(()=>{if(visit!==current)return;
+   current.frame=requestAnimationFrame(()=>{if(visit!==current)return;
+    releasePosition();
+    const root=document.documentElement;
+    current.savedStyle={behavior:root.style.scrollBehavior,anchor:root.style.overflowAnchor};
+    root.style.scrollBehavior='auto';root.style.overflowAnchor='none';
+    const top=stage.getBoundingClientRect().top+window.scrollY-18;
+    if(Math.abs(top-window.scrollY)<75){stopVisit();return;}
+    const button=getPreviewBackButton();button.hidden=false;placePreviewBackButton();
+    scrollWithinVisit(current,top,()=>{
+     if(visit===current)current.timer=setTimeout(()=>returnFromPreview(current),PREVIEW_HOLD_MS);
+    });
+   });
+  });
+ }
+ const previewNames=new Set(['shape','material','light','light-mode','light-type','clr','mirror-sand','face-frame','facet']);
+ // Legacy frame photos must not replace the live mirror when a frame is selected.
+ document.addEventListener('click',event=>{
+  if(event.target.matches('#quote-form input[name="face-frame"]'))event.stopPropagation();
+ },true);
+ form.addEventListener('change',event=>{
+  const input=event.target;
+  if(!event.isTrusted||input.disabled)return;
+  const visualRadio=input.type==='radio'&&previewNames.has(input.name);
+  const visualDetail=input.id==='atelier-stripe-layout'||input.id==='owner-side-preset'||input.id?.startsWith('owner-side-')||input.id==='shelf-enabled'||input.classList.contains('atelier-size-slider');
+  if(visualRadio||visualDetail)focusPreview(input);
+ });
+ form.addEventListener('click',event=>{
+  const button=event.target.closest('.stepper-btn');
+  if(button&&!button.disabled)focusPreview(button);
+ });
+
  // The same controls and pricing path as the main light selector; no copy of rates.
  var quick=document.createElement('section');quick.id='quick-light';quick.className='quick-light';
  var title=document.createElement('p');title.textContent='Сравнить стоимость';quick.appendChild(title);
  var choices=document.createElement('div');choices.className='quick-light-options';choices.setAttribute('role','group');choices.setAttribute('aria-label','Подсветка и установка для расчёта');
  ['on','off'].forEach(function(value){var b=quantityButton(value==='on'?'С подсветкой':'Без подсветки',value==='on'?'Рассчитать с подсветкой':'Рассчитать без подсветки',function(){
   var position=beginPosition(this);
-  var radio=form.querySelector('input[name="light"][value="'+value+'"]');
+  var mode=form.querySelector('input[name="light-mode"]:checked');
+  var radio=mode?form.querySelector('input[name="light-mode"][value="'+(value==='off'?'off':mode.value==='off'?'floating':mode.value)+'"]'):form.querySelector('input[name="light"][value="'+value+'"]');
+  var changed=!radio.checked;
   radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));syncLight();window.calculateMirrorInPlace();
   settlePosition(position);
+  if(changed)focusPreview(this);
  });b.dataset.quickLight=value;choices.appendChild(b);});quick.appendChild(choices);var quantityField=document.getElementById('quantity-field');if(quantityField)quantityField.before(quick);else form.querySelector('button[type="submit"]').before(quick);
  function syncLight(){var selected=form.querySelector('input[name="light"]:checked');choices.querySelectorAll('[data-quick-light]').forEach(function(b){b.setAttribute('aria-pressed',String(selected&&selected.value===b.dataset.quickLight));});}
  var installation=form.querySelector('input[name="option"][value="install"]');
